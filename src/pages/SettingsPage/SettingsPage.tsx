@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import { version } from '../../../package.json'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog/ConfirmationDialog'
 import { parseBackupJson, type PhraseCueBackup } from '../../features/backup/backup'
+import { DataOperationsBlockedError } from '../../app/persistenceStatus'
 import { exportBackup, restoreBackup } from '../../features/backup/backupThunks'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { Button } from '../../components/Button/Button'
@@ -138,8 +139,8 @@ export const SettingsPage = () => {
 
       setLimitInput(String(selectedBackup.settings.learningLimit))
       setSelectedBackup(null)
-    } catch {
-      setRestoreError(true)
+    } catch (error) {
+      if (!(error instanceof DataOperationsBlockedError)) setRestoreError(true)
     } finally {
       setIsRestoring(false)
     }

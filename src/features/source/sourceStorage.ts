@@ -1,52 +1,47 @@
 import { dbPromise } from '../../app/db'
 import type { Show } from './sourceTypes'
 import type { AppStore } from '../../app/store'
-import { selectActiveEpisodeId, selectShows } from './sourceSlice'
-import { enqueueDataOperation } from '../../app/dataOperationQueue'
+import { selectActiveEpisodeId } from './sourceSlice'
+import { getPersistenceStatus, setPersistenceStatus } from '../../app/persistenceStatus'
 
 export const saveShows = async (shows: Show[]) => {
   const db = await dbPromise
   await db.put('source', shows, 'shows')
 }
 
-export const loadShows = async (): Promise<Show[]> => {
-  const db = await dbPromise
-  const shows = await db.get('source', 'shows')
+const readShows = async () => (await dbPromise).get('source', 'shows')
 
-  return shows ?? []
-}
+export const loadShows = async (): Promise<Show[]> => (await readShows()) ?? []
 
-export const subscribeToShowsPersistence = (store: AppStore) => {
-  let previousShows = selectShows(store.getState())
-
-  return store.subscribe(() => {
-    const currentShows = selectShows(store.getState())
-
-    if (currentShows === previousShows) {
-      return
-    }
-
-    previousShows = currentShows
-
-    void enqueueDataOperation(() => saveShows(currentShows)).catch((error: unknown) => {
-      console.error('Failed to persist source data', error)
-    })
-  })
+export const loadSavedShows = async (): Promise<Show[]> => {
+  const shows = await readShows()
+  if (!shows) throw new Error('Missing committed shows')
+  return shows
 }
 
 const ACTIVE_EPISODE_ID_KEY = 'phrase-cue-active-episode-id'
 
 export const loadActiveEpisodeId = (): string | null => {
-  return localStorage.getItem(ACTIVE_EPISODE_ID_KEY)
+  try {
+    return localStorage.getItem(ACTIVE_EPISODE_ID_KEY)
+  } catch {
+    setPersistenceStatus('activeEpisodeWarning')
+    return null
+  }
 }
 
 export const saveActiveEpisodeId = (episodeId: string | null) => {
-  if (episodeId === null) {
-    localStorage.removeItem(ACTIVE_EPISODE_ID_KEY)
-    return
+  if (getPersistenceStatus() === 'blocked') return
+  try {
+    if (episodeId === null) {
+      localStorage.removeItem(ACTIVE_EPISODE_ID_KEY)
+    } else {
+      localStorage.setItem(ACTIVE_EPISODE_ID_KEY, episodeId)
+    }
+    setPersistenceStatus(null)
+  } catch {
+    setPersistenceStatus('activeEpisodeWarning')
   }
-
-  localStorage.setItem(ACTIVE_EPISODE_ID_KEY, episodeId)
 }
 
 export const subscribeToActiveEpisodePersistence = (store: AppStore) => {

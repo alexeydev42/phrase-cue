@@ -1,0 +1,9 @@
+.notice {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--layout-page-inline);
+  background-color: var(--color-danger-soft);
+}

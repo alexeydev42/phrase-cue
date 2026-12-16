@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useParams, useNavigate, Link } from 'react-router'
 import { useAppSelector, useAppDispatch } from '../../app/hooks'
-import { selectShows, removeShow } from '../../features/source/sourceSlice'
+import { selectShows } from '../../features/source/sourceSlice'
+import { deleteShow } from '../../features/source/sourceThunks'
+import { useSourceMutation } from '../../features/source/useSourceMutation'
 import { useTranslation } from '../../i18n/useTranslation'
 import { BackLink } from '../../components/BackLink/BackLink'
 import { Button } from '../../components/Button/Button'
@@ -16,15 +18,16 @@ export const ShowPage = () => {
   const { showId } = useParams()
   const shows = useAppSelector(selectShows)
   const dispatch = useAppDispatch()
+  const { run, pending, failed, clearError } = useSourceMutation()
   const [isDeleteDialogOpen, setIsDeleteDialogOpen] = useState(false)
   const show = shows.find((show) => show.id === showId)
   if (!show) {
     return <p>{t.source.showNotFound}</p>
   }
 
-  const handleConfirmDelete = () => {
-    dispatch(removeShow({ showId: show.id }))
-    navigate('/episode/shows', { replace: true })
+  const handleConfirmDelete = async () => {
+    const deleted = await run(() => dispatch(deleteShow({ showId: show.id })))
+    if (deleted) navigate('/episode/shows', { replace: true })
   }
 
   return (
@@ -80,8 +83,13 @@ export const ShowPage = () => {
         body={t.source.deleteShowBody}
         confirmLabel={t.common.delete}
         cancelLabel={t.common.cancel}
+        loading={pending}
+        error={failed ? t.persistence.deleteFailed : null}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setIsDeleteDialogOpen(false)}
+        onCancel={() => {
+          clearError()
+          setIsDeleteDialogOpen(false)
+        }}
       />
     </section>
   )

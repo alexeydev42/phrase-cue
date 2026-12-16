@@ -1,5 +1,6 @@
 import { createSlice, createSelector, type PayloadAction } from '@reduxjs/toolkit'
 import type { Phrase, PhraseStatus } from './phraseTypes'
+import { backupRestored } from '../backup/backupActions'
 import type { RootState } from '../../app/store'
 
 interface PhraseState {
@@ -51,6 +52,11 @@ const phraseSlice = createSlice({
       }
       phrase.russianText = action.payload.russianText
     },
+  },
+  extraReducers: (builder) => {
+    builder.addCase(backupRestored, (state, { payload }) => {
+      state.phrases = payload.phrases
+    })
   },
 })
 

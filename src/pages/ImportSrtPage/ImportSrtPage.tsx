@@ -1,10 +1,13 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { useParams, Link } from 'react-router'
 import { useAppSelector, useAppDispatch } from '../../app/hooks'
-import { selectShows, addEpisode } from '../../features/source/sourceSlice'
+import { selectShows } from '../../features/source/sourceSlice'
+import { importEpisodes } from '../../features/source/sourceThunks'
+import { useSourceMutation } from '../../features/source/useSourceMutation'
 import { BackLink } from '../../components/BackLink/BackLink'
 import { useTranslation } from '../../i18n/useTranslation'
 import { parseSrt, type SrtParseResult } from '../../features/source/srtParser'
+import type { Episode } from '../../features/source/sourceTypes'
 import { detectEpisodeNumber } from '../../features/source/episodeNumber'
 import { Input } from '../../components/Input/Input'
 import { Surface } from '../../components/Surface/Surface'
@@ -30,6 +33,7 @@ interface ImportedEpisode {
 export const ImportSrtPage = () => {
   const t = useTranslation()
   const dispatch = useAppDispatch()
+  const { run, pending, failed, clearError } = useSourceMutation()
   const selectionIdRef = useRef(0)
   const [files, setFiles] = useState<ImportFileItem[]>([])
   const [importedEpisodes, setImportedEpisodes] = useState<ImportedEpisode[] | null>(null)
@@ -47,6 +51,7 @@ export const ImportSrtPage = () => {
   }
 
   const handleFilesChange = async (event: ChangeEvent<HTMLInputElement>) => {
+    clearError()
     const selectedFiles = Array.from(event.currentTarget.files ?? [])
     const selectionId = ++selectionIdRef.current
     setFiles([])
@@ -99,7 +104,8 @@ export const ImportSrtPage = () => {
     (file) => file.parseResult?.ok === true && file.episodeNumber !== null,
   )
 
-  const handleImport = () => {
+  const handleImport = async () => {
+    const episodes: Episode[] = []
     const imported: ImportedEpisode[] = []
 
     for (const file of readyFiles) {
@@ -118,13 +124,7 @@ export const ImportSrtPage = () => {
         cues,
       }
 
-      dispatch(
-        addEpisode({
-          showId: show.id,
-          seasonId: season.id,
-          episode,
-        }),
-      )
+      episodes.push(episode)
 
       imported.push({
         id: episode.id,
@@ -133,7 +133,16 @@ export const ImportSrtPage = () => {
       })
     }
 
-    setImportedEpisodes(imported)
+    const saved = await run(() =>
+      dispatch(
+        importEpisodes({
+          showId: show.id,
+          seasonId: season.id,
+          episodes,
+        }),
+      ),
+    )
+    if (saved) setImportedEpisodes(imported)
   }
 
   if (importedEpisodes !== null) {
@@ -234,6 +243,7 @@ export const ImportSrtPage = () => {
             type='file'
             accept='.srt'
             multiple
+            disabled={pending}
             onChange={handleFilesChange}
           />
 
@@ -245,12 +255,19 @@ export const ImportSrtPage = () => {
             variant='primary'
             fullWidth
             onClick={handleImport}
+            loading={pending}
             disabled={readyFiles.length === 0}
             className={styles.importButton}
           >
             {t.source.importValidFiles}
           </Button>
         </div>
+
+        {failed && (
+          <p className={styles.errorMessage} role='alert'>
+            {t.persistence.importFailed}
+          </p>
+        )}
 
         {files.length > 0 && (
           <div className={styles.listPanel}>
@@ -283,6 +300,7 @@ export const ImportSrtPage = () => {
                           <Input
                             id={`episode-${file.id}`}
                             type='number'
+                            disabled={pending}
                             min={1}
                             step={1}
                             value={file.episodeNumber ?? ''}

@@ -1,4 +1,5 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
+import { backupRestored } from '../backup/backupActions'
 import type { RootState } from '../../app/store'
 
 export type Theme = 'system' | 'light' | 'dark'
@@ -29,6 +30,11 @@ const settingsSlice = createSlice({
     setLearningLimit(state, action: PayloadAction<number>) {
       state.learningLimit = action.payload
     },
+  },
+  extraReducers: (builder) => {
+    builder.addCase(backupRestored, (state, { payload }) => {
+      state.learningLimit = payload.settings.learningLimit
+    })
   },
 })
 

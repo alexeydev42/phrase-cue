@@ -4,7 +4,9 @@ import { useAppDispatch, useAppSelector } from '../../app/hooks'
 import { useTranslation } from '../../i18n/useTranslation'
 import { Input } from '../../components/Input/Input'
 import { Button } from '../../components/Button/Button'
-import { addSeason, selectShows } from '../../features/source/sourceSlice'
+import { selectShows } from '../../features/source/sourceSlice'
+import { createSeason } from '../../features/source/sourceThunks'
+import { useSourceMutation } from '../../features/source/useSourceMutation'
 import { BackLink } from '../../components/BackLink/BackLink'
 
 import styles from './AddSeasonPage.module.css'
@@ -17,25 +19,28 @@ export const AddSeasonPage = () => {
   const show = shows.find((show) => show.id === showId)
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
+  const { run, pending, failed } = useSourceMutation()
 
-  const handleSave: SubmitEventHandler<HTMLFormElement> = (event) => {
+  const handleSave: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault()
     if (!show) return
     const parsedSeasonNumber = Number(seasonNumber)
     if (!Number.isInteger(parsedSeasonNumber) || parsedSeasonNumber < 1) return
     const seasonId = crypto.randomUUID()
 
-    dispatch(
-      addSeason({
-        showId: show.id,
-        season: {
-          id: seasonId,
-          number: parsedSeasonNumber,
-          episodes: [],
-        },
-      }),
+    const saved = await run(() =>
+      dispatch(
+        createSeason({
+          showId: show.id,
+          season: {
+            id: seasonId,
+            number: parsedSeasonNumber,
+            episodes: [],
+          },
+        }),
+      ),
     )
-    navigate(`/episode/shows/${show.id}`, { replace: true })
+    if (saved) navigate(`/episode/shows/${show.id}`, { replace: true })
   }
   if (!show) {
     return <p>{t.source.showNotFound}</p>
@@ -52,6 +57,7 @@ export const AddSeasonPage = () => {
             {t.source.seasonNumber}
           </label>
           <Input
+            disabled={pending}
             type='number'
             id='season-number'
             min={1}
@@ -62,11 +68,13 @@ export const AddSeasonPage = () => {
             onChange={(event) => setSeasonNumber(event.target.value)}
           />
         </div>
-        <Button type='submit' variant='primary' fullWidth>
+        {failed && <p role='alert'>{t.persistence.saveFailed}</p>}
+        <Button loading={pending} type='submit' variant='primary' fullWidth>
           {t.source.saveSeason}
         </Button>
         <Button
           type='button'
+          disabled={pending}
           variant='secondary'
           onClick={() => navigate(`/episode/shows/${show.id}`, { replace: true })}
           fullWidth

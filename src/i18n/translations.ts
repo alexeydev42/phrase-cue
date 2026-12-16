@@ -1,4 +1,14 @@
 const en = {
+  persistence: {
+    saveFailed: 'Could not save your changes. Please try again.',
+    deleteFailed: 'Could not delete the item. Please try again.',
+    importFailed: 'Could not save the episodes. Please try again.',
+    activeWarning: 'The active episode may not be remembered when you reopen the app.',
+    dismiss: 'Dismiss',
+    blocked: 'Data was saved, but the app could not update. Reload the page to continue.',
+    reload: 'Reload page',
+  },
+
   common: {
     back: 'Back',
     save: 'Save',
@@ -274,6 +284,17 @@ const en = {
 }
 
 const ru: typeof en = {
+  persistence: {
+    saveFailed: 'Не удалось сохранить изменения. Попробуйте ещё раз.',
+    deleteFailed: 'Не удалось удалить данные. Попробуйте ещё раз.',
+    importFailed: 'Не удалось сохранить эпизоды. Попробуйте ещё раз.',
+    activeWarning: 'При следующем запуске выбор активного эпизода может не сохраниться.',
+    dismiss: 'Закрыть',
+    blocked:
+      'Данные сохранены, но не удалось обновить приложение. Перезагрузите страницу, чтобы продолжить.',
+    reload: 'Перезагрузить страницу',
+  },
+
   common: {
     back: 'Назад',
     save: 'Сохранить',

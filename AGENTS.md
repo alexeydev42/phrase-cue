@@ -72,7 +72,9 @@ Learning limit. Language, theme and the active episode ID are stored in localSto
 
 - Preserve consistency between Redux state and persistent storage.
 - Coordinate persistent changes through the appropriate storage modules and data operation queue. The existing `enqueueDataOperation` serializes operations within one JavaScript instance, not across tabs.
-- Current implementation: phrase and Learning limit thunks persist before updating Redux; shows are persisted through a Redux store subscription. These are descriptions, not requirements to preserve known defects. Changes to persistence must follow the approved scope and architectural plan.
+- Source, phrase and Learning limit thunks persist changes before updating Redux. Source thunks compute the next `Show[]` inside the queue and apply that snapshot after the transaction commits. A manual import saves all prepared episodes in one write.
+- The source subscription persists only the active episode ID. A localStorage failure shows a non-blocking warning.
+- After a committed source write or backup restore, recover a failed Redux update from IndexedDB without repeating the write. If recovery fails, block queued and new data changes and exports until the user reloads the app.
 - Do not report durable success before the required storage operation completes. Do not allow rejected changes to reappear through later writes or exports.
 - Account for pending operations, write failures and application reloads.
 - Increment the IndexedDB version when an existing installation requires an upgrade.

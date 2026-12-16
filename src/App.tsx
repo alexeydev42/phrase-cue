@@ -1,4 +1,5 @@
 import { Routes, Route } from 'react-router'
+import { PersistenceGuard } from './components/PersistenceGuard/PersistenceGuard'
 import { EpisodePage } from './pages/EpisodePage/EpisodePage'
 import { LibraryPage } from './pages/LibraryPage/LibraryPage'
 import { StudyPage } from './pages/StudyPage/StudyPage'
@@ -19,7 +20,7 @@ import { EpisodeReturnProvider } from './features/source/EpisodeReturnProvider'
 
 export const App = () => {
   return (
-    <>
+    <PersistenceGuard>
       <EpisodeReturnProvider>
         <ThemeSync />
         <LanguageSync />
@@ -50,6 +51,6 @@ export const App = () => {
           </Route>
         </Routes>
       </EpisodeReturnProvider>
-    </>
+    </PersistenceGuard>
   )
 }
