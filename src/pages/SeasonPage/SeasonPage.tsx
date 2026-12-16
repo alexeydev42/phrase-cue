@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { useTranslation } from '../../i18n/useTranslation'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
-import { removeSeason, selectShows } from '../../features/source/sourceSlice'
+import { selectShows } from '../../features/source/sourceSlice'
+import { deleteSeason } from '../../features/source/sourceThunks'
+import { useSourceMutation } from '../../features/source/useSourceMutation'
 import { BackLink } from '../../components/BackLink/BackLink'
 import { Button } from '../../components/Button/Button'
 import { Surface } from '../../components/Surface/Surface'
@@ -14,6 +16,7 @@ export const SeasonPage = () => {
   const t = useTranslation()
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
+  const { run, pending, failed, clearError } = useSourceMutation()
   const { showId, seasonId } = useParams()
   const shows = useAppSelector(selectShows)
 
@@ -30,9 +33,11 @@ export const SeasonPage = () => {
     return <p>{t.source.seasonNotFound}</p>
   }
 
-  const handleConfirmDelete = () => {
-    dispatch(removeSeason({ showId: show.id, seasonId: season.id }))
-    navigate(`/episode/shows/${show.id}`, { replace: true })
+  const handleConfirmDelete = async () => {
+    const deleted = await run(() =>
+      dispatch(deleteSeason({ showId: show.id, seasonId: season.id })),
+    )
+    if (deleted) navigate(`/episode/shows/${show.id}`, { replace: true })
   }
 
   return (
@@ -89,8 +94,13 @@ export const SeasonPage = () => {
         body={t.source.deleteSeasonBody}
         confirmLabel={t.common.delete}
         cancelLabel={t.common.cancel}
+        loading={pending}
+        error={failed ? t.persistence.deleteFailed : null}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setIsDeleteDialogOpen(false)}
+        onCancel={() => {
+          clearError()
+          setIsDeleteDialogOpen(false)
+        }}
       />
     </section>
   )

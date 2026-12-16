@@ -4,7 +4,8 @@ import { useAppDispatch } from '../../app/hooks'
 import { useTranslation } from '../../i18n/useTranslation'
 import { Input } from '../../components/Input/Input'
 import { Button } from '../../components/Button/Button'
-import { addShow } from '../../features/source/sourceSlice'
+import { createShow } from '../../features/source/sourceThunks'
+import { useSourceMutation } from '../../features/source/useSourceMutation'
 import { BackLink } from '../../components/BackLink/BackLink'
 
 import styles from './AddShowPage.module.css'
@@ -14,21 +15,24 @@ export const AddShowPage = () => {
   const t = useTranslation()
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
+  const { run, pending, failed } = useSourceMutation()
 
-  const handleSave: SubmitEventHandler<HTMLFormElement> = (event) => {
+  const handleSave: SubmitEventHandler<HTMLFormElement> = async (event) => {
     event.preventDefault()
     const trimmedTitle = title.trim()
     if (!trimmedTitle) return
     const showId = crypto.randomUUID()
 
-    dispatch(
-      addShow({
-        id: showId,
-        title: trimmedTitle,
-        seasons: [],
-      }),
+    const saved = await run(() =>
+      dispatch(
+        createShow({
+          id: showId,
+          title: trimmedTitle,
+          seasons: [],
+        }),
+      ),
     )
-    navigate(`/episode/shows/${showId}`, { replace: true })
+    if (saved) navigate(`/episode/shows/${showId}`, { replace: true })
   }
 
   return (
@@ -44,6 +48,7 @@ export const AddShowPage = () => {
             {t.source.showTitle}
           </label>
           <Input
+            disabled={pending}
             id='show-title'
             value={title}
             placeholder={t.source.showTitlePlaceholder}
@@ -51,12 +56,14 @@ export const AddShowPage = () => {
           />
         </div>
 
-        <Button type='submit' variant='primary' fullWidth>
+        {failed && <p role='alert'>{t.persistence.saveFailed}</p>}
+        <Button loading={pending} type='submit' variant='primary' fullWidth>
           {t.source.saveShow}
         </Button>
 
         <Button
           type='button'
+          disabled={pending}
           variant='secondary'
           onClick={() => navigate('/episode/shows', { replace: true })}
           fullWidth

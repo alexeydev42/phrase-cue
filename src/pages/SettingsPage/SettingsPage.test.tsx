@@ -16,6 +16,7 @@ import { createBackup } from '../../features/backup/backup'
 import { replaceBackupData } from '../../features/backup/backupStorage'
 import { version } from '../../../package.json'
 
+vi.mock('../../app/db', () => ({ dbPromise: Promise.resolve({}) }))
 vi.mock('../../features/settings/settingsStorage', () => ({
   saveLearningLimit: vi.fn(),
   loadLearningLimit: vi.fn(),

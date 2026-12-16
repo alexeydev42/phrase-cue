@@ -1,139 +1,69 @@
 import { createSlice, type PayloadAction } from '@reduxjs/toolkit'
 import type { RootState } from '../../app/store'
-import type { Episode, Season, Show, SourceState } from './sourceTypes'
+import { backupRestored } from '../backup/backupActions'
+import type { Show, SourceState } from './sourceTypes'
+
+// Backup v1 only guarantees unique episode IDs within a season.
+const findEpisode = (shows: Show[], episodeId: string) => {
+  for (const show of shows) {
+    for (const season of show.seasons) {
+      const episode = season.episodes.find((item) => item.id === episodeId)
+      if (episode) return { showId: show.id, seasonId: season.id, episode }
+    }
+  }
+}
+
+export const hasEpisode = (shows: Show[], episodeId: string) =>
+  findEpisode(shows, episodeId) !== undefined
+
+export const shouldClearActiveEpisode = (
+  current: Show[],
+  next: Show[],
+  activeId: string | null,
+) => {
+  if (!activeId) return false
+  const before = findEpisode(current, activeId)
+  const after = findEpisode(next, activeId)
+  return !before || !after || before.showId !== after.showId || before.seasonId !== after.seasonId
+}
 
 const initialState: SourceState = {
   shows: [],
   activeEpisodeId: null,
 }
 
-export const sourceSlice = createSlice({
+const sourceSlice = createSlice({
   name: 'source',
   initialState,
   reducers: {
-    addShow(state, action: PayloadAction<Show>) {
-      state.shows.push(action.payload)
-    },
-    addSeason(
-      state,
-      action: PayloadAction<{
-        showId: string
-        season: Season
-      }>,
-    ) {
-      const show = state.shows.find((show) => show.id === action.payload.showId)
-      if (!show) {
-        return
-      }
-      show.seasons.push(action.payload.season)
-    },
-    addEpisode(
-      state,
-      action: PayloadAction<{
-        showId: string
-        seasonId: string
-        episode: Episode
-      }>,
-    ) {
-      const show = state.shows.find((show) => show.id === action.payload.showId)
-      if (!show) {
-        return
-      }
-      const season = show.seasons.find((season) => season.id === action.payload.seasonId)
-      if (!season) {
-        return
-      }
-      season.episodes.push(action.payload.episode)
-    },
     setActiveEpisodeId(state, action: PayloadAction<string | null>) {
       state.activeEpisodeId = action.payload
-    },
-    removeEpisode(
-      state,
-      action: PayloadAction<{
-        showId: string
-        seasonId: string
-        episodeId: string
-      }>,
-    ) {
-      const show = state.shows.find((show) => show.id === action.payload.showId)
-      if (!show) {
-        return
-      }
-      const season = show.seasons.find((season) => season.id === action.payload.seasonId)
-      if (!season) {
-        return
-      }
-      season.episodes = season.episodes.filter((episode) => episode.id !== action.payload.episodeId)
-      if (state.activeEpisodeId === action.payload.episodeId) {
-        state.activeEpisodeId = null
-      }
-    },
-    removeSeason(
-      state,
-      action: PayloadAction<{
-        showId: string
-        seasonId: string
-      }>,
-    ) {
-      const show = state.shows.find((show) => show.id === action.payload.showId)
-      if (!show) {
-        return
-      }
-      const season = show.seasons.find((season) => season.id === action.payload.seasonId)
-      if (!season) {
-        return
-      }
-      const hasActiveEpisode = season.episodes.some(
-        (episode) => episode.id === state.activeEpisodeId,
-      )
-      show.seasons = show.seasons.filter((season) => season.id !== action.payload.seasonId)
-      if (hasActiveEpisode) {
-        state.activeEpisodeId = null
-      }
-    },
-    removeShow(
-      state,
-      action: PayloadAction<{
-        showId: string
-      }>,
-    ) {
-      const show = state.shows.find((show) => show.id === action.payload.showId)
-      if (!show) {
-        return
-      }
-      const hasActiveEpisode = show.seasons.some((season) =>
-        season.episodes.some((episode) => episode.id === state.activeEpisodeId),
-      )
-      state.shows = state.shows.filter((show) => show.id !== action.payload.showId)
-      if (hasActiveEpisode) {
-        state.activeEpisodeId = null
-      }
     },
     hydrateShows(state, action: PayloadAction<Show[]>) {
       state.shows = action.payload
     },
+    applySavedShows(state, action: PayloadAction<Show[]>) {
+      if (shouldClearActiveEpisode(state.shows, action.payload, state.activeEpisodeId)) {
+        state.activeEpisodeId = null
+      }
+      state.shows = action.payload
+    },
+  },
+  extraReducers: (builder) => {
+    builder.addCase(backupRestored, (state, { payload }) => {
+      state.shows = payload.shows
+      state.activeEpisodeId = null
+    })
   },
 })
 
-export const {
-  addShow,
-  addSeason,
-  addEpisode,
-  setActiveEpisodeId,
-  removeEpisode,
-  removeSeason,
-  removeShow,
-  hydrateShows,
-} = sourceSlice.actions
+export const { setActiveEpisodeId, hydrateShows, applySavedShows } = sourceSlice.actions
 
 export const sourceReducer = sourceSlice.reducer
 
 export const selectShows = (state: RootState) => state.source.shows
 export const selectActiveEpisodeId = (state: RootState) => state.source.activeEpisodeId
 export const selectActiveEpisode = (state: RootState) => {
-  const episodes = state.source.shows.flatMap((show) =>
-    show.seasons.flatMap((season) => season.episodes),
-  )
-  return episodes.find((episode) => episode.id === state.source.activeEpisodeId)
+  const { shows, activeEpisodeId } = state.source
+  return activeEpisodeId ? findEpisode(shows, activeEpisodeId)?.episode : undefined
 }

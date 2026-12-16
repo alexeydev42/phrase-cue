@@ -9,10 +9,9 @@ import {
   loadShows,
   saveActiveEpisodeId,
   subscribeToActiveEpisodePersistence,
-  subscribeToShowsPersistence,
 } from './features/source/sourceStorage'
 import { loadPhrases } from './features/phrase/phraseStorage'
-import { hydrateShows, setActiveEpisodeId } from './features/source/sourceSlice'
+import { hasEpisode, hydrateShows, setActiveEpisodeId } from './features/source/sourceSlice'
 import { hydratePhrases } from './features/phrase/phraseSlice'
 import { hydrateLearningLimit } from './features/settings/settingsThunks'
 import { setLanguage, setTheme } from './features/settings/settingsSlice'
@@ -33,13 +32,7 @@ const startApp = async () => {
   store.dispatch(setTheme(loadTheme()))
 
   const activeEpisodeId = loadActiveEpisodeId()
-  const activeEpisodeIdExists = shows.some((show) =>
-    show.seasons.some((season) =>
-      season.episodes.some((episode) => episode.id === activeEpisodeId),
-    ),
-  )
-
-  if (activeEpisodeId && activeEpisodeIdExists) {
+  if (activeEpisodeId && hasEpisode(shows, activeEpisodeId)) {
     store.dispatch(setActiveEpisodeId(activeEpisodeId))
   } else {
     store.dispatch(setActiveEpisodeId(null))
@@ -48,7 +41,6 @@ const startApp = async () => {
     }
   }
 
-  subscribeToShowsPersistence(store)
   subscribeToActiveEpisodePersistence(store)
 
   createRoot(document.getElementById('root')!).render(

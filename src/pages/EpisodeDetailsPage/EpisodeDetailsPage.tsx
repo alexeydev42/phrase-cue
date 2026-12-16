@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Navigate, useNavigate, useParams } from 'react-router'
 import { useAppDispatch, useAppSelector } from '../../app/hooks'
-import { removeEpisode, selectShows, setActiveEpisodeId } from '../../features/source/sourceSlice'
+import { selectShows, setActiveEpisodeId } from '../../features/source/sourceSlice'
+import { deleteEpisode } from '../../features/source/sourceThunks'
+import { useSourceMutation } from '../../features/source/useSourceMutation'
 import { useTranslation } from '../../i18n/useTranslation'
 import { BackLink } from '../../components/BackLink/BackLink'
 import { Button } from '../../components/Button/Button'
@@ -14,6 +16,7 @@ export const EpisodeDetailsPage = () => {
   const t = useTranslation()
   const navigate = useNavigate()
   const dispatch = useAppDispatch()
+  const { run, pending, failed, clearError } = useSourceMutation()
   const { showId, seasonId, episodeId } = useParams()
   const shows = useAppSelector(selectShows)
 
@@ -46,16 +49,10 @@ export const EpisodeDetailsPage = () => {
     navigate('/', { replace: true })
   }
 
-  const handleConfirmDelete = () => {
-    dispatch(
-      removeEpisode({
-        showId: show.id,
-        seasonId: season.id,
-        episodeId: episode.id,
-      }),
+  const handleConfirmDelete = async () => {
+    await run(() =>
+      dispatch(deleteEpisode({ showId: show.id, seasonId: season.id, episodeId: episode.id })),
     )
-
-    navigate(seasonPath, { replace: true })
   }
 
   return (
@@ -102,8 +99,13 @@ export const EpisodeDetailsPage = () => {
         body={t.source.deleteEpisodeBody}
         confirmLabel={t.common.delete}
         cancelLabel={t.common.cancel}
+        loading={pending}
+        error={failed ? t.persistence.deleteFailed : null}
         onConfirm={handleConfirmDelete}
-        onCancel={() => setIsDeleteDialogOpen(false)}
+        onCancel={() => {
+          clearError()
+          setIsDeleteDialogOpen(false)
+        }}
       />
     </section>
   )

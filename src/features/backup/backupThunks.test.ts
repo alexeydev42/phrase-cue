@@ -1,3 +1,5 @@
+// @vitest-environment jsdom
+
 import { configureStore } from '@reduxjs/toolkit'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { hydratePhrases, phraseReducer } from '../phrase/phraseSlice'
@@ -9,6 +11,7 @@ import { createBackup } from './backup'
 import { replaceBackupData } from './backupStorage'
 import { exportBackup, restoreBackup } from './backupThunks'
 
+vi.mock('../../app/db', () => ({ dbPromise: Promise.resolve({}) }))
 vi.mock('./backupStorage', () => ({
   replaceBackupData: vi.fn(),
 }))
