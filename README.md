@@ -90,7 +90,7 @@ My initial backup implementation only included saved phrases. I later realized t
 
 ## Run locally
 
-Node.js 24 and npm are required.
+Local development and testing require Node.js 26.x and npm. CI uses the Node.js version specified in `.nvmrc`.
 
 ```bash
 git clone https://github.com/alexeydev42/phrase-cue.git
