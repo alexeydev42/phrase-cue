@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { version } from '../../../package.json'
 import { ConfirmationDialog } from '../../components/ConfirmationDialog/ConfirmationDialog'
 import { parseBackupJson, type PhraseCueBackup } from '../../features/backup/backup'
@@ -42,8 +42,20 @@ export const SettingsPage = () => {
   const [isRestoring, setIsRestoring] = useState(false)
 
   const [selectedBackup, setSelectedBackup] = useState<PhraseCueBackup | null>(null)
-  const [backupError, setBackupError] = useState<'invalid' | 'create' | null>(null)
+  const [backupFeedback, setBackupFeedback] = useState<
+    'invalid' | 'create' | 'closing' | 'restored' | null
+  >(null)
   const [restoreError, setRestoreError] = useState(false)
+
+  useEffect(() => {
+    if (backupFeedback !== 'closing') return
+
+    // ConfirmationDialog closes the native modal in an effect. Update the live region afterwards.
+    const frame = requestAnimationFrame(() => {
+      setBackupFeedback((current) => (current === 'closing' ? 'restored' : current))
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [backupFeedback])
 
   const isBackupBusy = isExporting || isReadingBackup || isRestoring
 
@@ -80,7 +92,7 @@ export const SettingsPage = () => {
 
   const handleCreateBackup = async () => {
     setIsExporting(true)
-    setBackupError(null)
+    setBackupFeedback(null)
 
     try {
       const json = await dispatch(exportBackup())
@@ -100,7 +112,7 @@ export const SettingsPage = () => {
         window.setTimeout(() => URL.revokeObjectURL(url), 1000)
       }
     } catch {
-      setBackupError('create')
+      setBackupFeedback('create')
     } finally {
       setIsExporting(false)
     }
@@ -108,7 +120,7 @@ export const SettingsPage = () => {
 
   const handleSelectedBackup = async (file: File) => {
     setIsReadingBackup(true)
-    setBackupError(null)
+    setBackupFeedback(null)
     setRestoreError(false)
 
     try {
@@ -116,13 +128,13 @@ export const SettingsPage = () => {
       const backup = parseBackupJson(content)
 
       if (!backup) {
-        setBackupError('invalid')
+        setBackupFeedback('invalid')
         return
       }
 
       setSelectedBackup(backup)
     } catch {
-      setBackupError('invalid')
+      setBackupFeedback('invalid')
     } finally {
       setIsReadingBackup(false)
     }
@@ -139,6 +151,7 @@ export const SettingsPage = () => {
 
       setLimitInput(String(selectedBackup.settings.learningLimit))
       setSelectedBackup(null)
+      setBackupFeedback('closing')
     } catch (error) {
       if (!(error instanceof DataOperationsBlockedError)) setRestoreError(true)
     } finally {
@@ -163,7 +176,7 @@ export const SettingsPage = () => {
         <p className={styles.subtitle}>{t.settings.subtitle}</p>
       </div>
 
-      {backupError === 'invalid' && (
+      {backupFeedback === 'invalid' && (
         <div className={styles.backupAlert} role='alert'>
           <p className={styles.backupAlertTitle}>{t.backup.invalidFile}</p>
           <p className={styles.hint}>{t.backup.nothingChanged}</p>
@@ -351,7 +364,11 @@ export const SettingsPage = () => {
               />
             </div>
 
-            {backupError === 'create' && (
+            <p className={`${styles.label} ${styles.restoreStatus}`} role='status'>
+              {backupFeedback === 'restored' ? t.backup.restoreSuccess : null}
+            </p>
+
+            {backupFeedback === 'create' && (
               <p className={styles.error} role='alert'>
                 {t.backup.createFailed}
               </p>

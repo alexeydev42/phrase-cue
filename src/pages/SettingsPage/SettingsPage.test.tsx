@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { configureStore } from '@reduxjs/toolkit'
+import { configureStore, type Middleware } from '@reduxjs/toolkit'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { Provider } from 'react-redux'
@@ -13,7 +13,10 @@ import { SettingsPage } from './SettingsPage'
 import { ThemeSync } from '../../features/settings/ThemeSync'
 
 import { createBackup } from '../../features/backup/backup'
-import { replaceBackupData } from '../../features/backup/backupStorage'
+import { loadRestoredData, replaceBackupData } from '../../features/backup/backupStorage'
+import { backupRestored } from '../../features/backup/backupActions'
+import { DataOperationsBlockedError, setPersistenceStatus } from '../../app/persistenceStatus'
+import { PersistenceGuard } from '../../components/PersistenceGuard/PersistenceGuard'
 import { version } from '../../../package.json'
 
 vi.mock('../../app/db', () => ({ dbPromise: Promise.resolve({}) }))
@@ -24,12 +27,14 @@ vi.mock('../../features/settings/settingsStorage', () => ({
 
 vi.mock('../../features/backup/backupStorage', () => ({
   replaceBackupData: vi.fn(),
+  loadRestoredData: vi.fn(),
 }))
 
 const mockedReplaceBackup = vi.mocked(replaceBackupData)
 
-const renderSettings = () => {
+const renderSettings = (middleware?: Middleware) => {
   const store = configureStore({
+    middleware: (defaults) => (middleware ? defaults().concat(middleware) : defaults()),
     reducer: {
       phrase: phraseReducer,
       settings: settingsReducer,
@@ -40,7 +45,9 @@ const renderSettings = () => {
   const view = render(
     <Provider store={store}>
       <ThemeSync />
-      <SettingsPage />
+      <PersistenceGuard>
+        <SettingsPage />
+      </PersistenceGuard>
     </Provider>,
   )
 
@@ -101,6 +108,8 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup()
+  setPersistenceStatus(null)
+  vi.restoreAllMocks()
   delete document.documentElement.dataset.theme
   vi.unstubAllGlobals()
   document.querySelector('meta[name="theme-color"]')?.remove()
@@ -214,6 +223,108 @@ describe('SettingsPage', () => {
 })
 
 describe('Settings backup UI', () => {
+  const success = 'Backup restored successfully.'
+
+  const confirmRestore = async (container: HTMLElement) => {
+    selectBackupFile(container, JSON.stringify(createBackup([], 10, [])))
+    fireEvent.click(await screen.findByRole('button', { name: 'Restore' }))
+  }
+
+  it('updates the existing live region only after closing the dialog', async () => {
+    const { container } = renderSettings()
+    const status = screen.getByRole('status')
+    expect(status.textContent).toBe('')
+    const close = HTMLDialogElement.prototype.close
+    let textBeforeClose: string | null = null
+    vi.spyOn(HTMLDialogElement.prototype, 'close').mockImplementation(function (
+      this: HTMLDialogElement,
+    ) {
+      textBeforeClose = status.textContent
+      close.call(this)
+    })
+
+    await confirmRestore(container)
+    expect(await screen.findByText(success)).toBe(status)
+    expect(textBeforeClose).toBe('')
+    expect(screen.queryByRole('dialog')).toBeNull()
+  })
+
+  it('waits for persistence and Redux recovery even when the limit stays the same', async () => {
+    let interrupt = true
+    const { container } = renderSettings(() => (next) => (action) => {
+      if (interrupt && backupRestored.match(action)) {
+        interrupt = false
+        throw new Error('Redux update interrupted')
+      }
+      return next(action)
+    })
+    let commit!: () => void
+    let recover!: () => void
+    mockedReplaceBackup.mockReturnValueOnce(new Promise((resolve) => (commit = resolve)))
+    vi.mocked(loadRestoredData).mockReturnValueOnce(
+      new Promise((resolve) => {
+        recover = () => resolve(createBackup([], 10, []))
+      }),
+    )
+
+    await confirmRestore(container)
+    await waitFor(() => expect(mockedReplaceBackup).toHaveBeenCalledOnce())
+    expect(screen.queryByText(success)).toBeNull()
+    commit()
+    await waitFor(() => expect(loadRestoredData).toHaveBeenCalledOnce())
+    expect(screen.queryByText(success)).toBeNull()
+    recover()
+    expect(await screen.findByText(success)).toBe(screen.getByRole('status'))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(mockedReplaceBackup).toHaveBeenCalledOnce()
+  })
+
+  it('translates the confirmation and clears it on the next file selection', async () => {
+    const { container } = renderSettings()
+    await confirmRestore(container)
+    await screen.findByText(success)
+    fireEvent.click(screen.getByRole('button', { name: 'Русский' }))
+    expect(screen.getByRole('status').textContent).toBe('Резервная копия успешно восстановлена.')
+    selectBackupFile(container, '{invalid')
+    expect(screen.getByRole('status').textContent).toBe('')
+    await screen.findByRole('alert')
+  })
+
+  it('clears the confirmation when export starts', async () => {
+    const { container } = renderSettings()
+    await confirmRestore(container)
+    await screen.findByText(success)
+    vi.stubGlobal('URL', {
+      createObjectURL: () => {
+        throw new Error('Download unavailable')
+      },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create backup' }))
+    expect(screen.queryByText(success)).toBeNull()
+    await screen.findByRole('alert')
+  })
+
+  it('keeps the active episode warning alongside the confirmation', async () => {
+    const { container } = renderSettings()
+    vi.spyOn(Storage.prototype, 'removeItem').mockImplementationOnce(() => {
+      throw new Error('denied')
+    })
+    await confirmRestore(container)
+    await screen.findByText(success)
+    expect(screen.getByText(/active episode may not be remembered/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
+    expect(screen.getByRole('status').textContent).toBe(success)
+  })
+
+  it('suppresses the local restore error when the thunk rejects with DataOperationsBlockedError', async () => {
+    const { container } = renderSettings()
+    mockedReplaceBackup.mockRejectedValueOnce(new DataOperationsBlockedError())
+    await confirmRestore(container)
+    await waitFor(() => expect(mockedReplaceBackup).toHaveBeenCalledOnce())
+    expect(screen.queryByText(success)).toBeNull()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('rejects an invalid backup without changing data', async () => {
     const { store, container } = renderSettings()
     const previousState = store.getState()
@@ -222,6 +333,7 @@ describe('Settings backup UI', () => {
 
     expect(await screen.findByText('Invalid backup file')).toBeTruthy()
     expect(screen.getByText('Nothing was changed.')).toBeTruthy()
+    expect(screen.queryByText(success)).toBeNull()
 
     expect(store.getState()).toEqual(previousState)
     expect(mockedReplaceBackup).not.toHaveBeenCalled()
@@ -238,6 +350,7 @@ describe('Settings backup UI', () => {
     expect(mockedReplaceBackup).not.toHaveBeenCalled()
 
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByText(success)).toBeNull()
 
     expect(mockedReplaceBackup).not.toHaveBeenCalled()
     expect(store.getState().settings.learningLimit).toBe(10)
@@ -259,6 +372,7 @@ describe('Settings backup UI', () => {
     })
 
     expect(screen.getByRole('spinbutton')).toHaveProperty('value', '5')
+    expect(await screen.findByText(success)).toBe(screen.getByRole('status'))
     expect(store.getState().phrase.phrases).toEqual([])
   })
 
@@ -360,5 +474,9 @@ describe('Settings backup UI', () => {
     ).toBeTruthy()
 
     expect(store.getState()).toEqual(previousState)
+    expect(screen.queryByText(success)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore' }))
+    await screen.findByText(success)
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

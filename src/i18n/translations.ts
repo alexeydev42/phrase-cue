@@ -275,6 +275,7 @@ const en = {
     nothingChanged: 'Nothing was changed.',
     createFailed: 'Could not create the backup. Please try again.',
     restoreFailed: 'Could not restore the backup. Nothing was changed.',
+    restoreSuccess: 'Backup restored successfully.',
   },
 
   metadata: {
@@ -561,6 +562,7 @@ const ru: typeof en = {
     nothingChanged: 'Ничего не изменено.',
     createFailed: 'Не удалось создать резервную копию. Попробуйте ещё раз.',
     restoreFailed: 'Не удалось восстановить резервную копию. Данные не изменены.',
+    restoreSuccess: 'Резервная копия успешно восстановлена.',
   },
 
   metadata: {

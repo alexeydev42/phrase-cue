@@ -239,6 +239,10 @@
   gap: var(--space-12);
 }
 
+.restoreStatus:empty {
+  position: absolute;
+}
+
 .backupAlert {
   display: flex;
   flex-direction: column;
